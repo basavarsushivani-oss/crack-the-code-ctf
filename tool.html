@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crack the Code — CTF Training</title>
+<style>
+  :root {
+    --bg: #070c0a;
+    --panel: #0d1813;
+    --panel2: #112019;
+    --border: #1e3b2e;
+    --green: #39ff88;
+    --green-dim: #1f8f50;
+    --cyan: #3be8ff;
+    --text: #d4f3e1;
+    --muted: #86a796;
+    --red: #ff6b78;
+    --amber: #ffcc66;
+    --mono: Consolas, "Cascadia Mono", "SFMono-Regular", Menlo, "DejaVu Sans Mono", "Liberation Mono", "Courier New", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(ellipse at top, #0d1f17 0%, var(--bg) 60%) fixed;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 15px;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  /* CRT scanlines */
+  body::after {
+    content: "";
+    position: fixed; inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0, rgba(0,0,0,0) 2px, rgba(0,0,0,0.18) 3px);
+    z-index: 50;
+  }
+  button, input { font-family: inherit; font-size: inherit; }
+  :focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px; }
+
+  /* Header */
+  header.top {
+    border: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border-radius: 10px;
+    padding: 18px 20px;
+    box-shadow: 0 0 24px rgba(57,255,136,0.07);
+  }
+  .top-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 {
+    margin: 0; font-size: 1.9rem; letter-spacing: 2px; color: var(--green);
+    text-shadow: 0 0 8px rgba(57,255,136,0.55);
+  }
+  h1 .prompt { color: var(--cyan); }
+  .cursor { display: inline-block; width: 0.6em; background: var(--green); animation: blink 1s steps(1) infinite; margin-left: 4px; }
+  .cursor::before { content: "\00a0"; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .tagline { margin: 4px 0 0; color: var(--muted); }
+  .scorebox { text-align: right; }
+  .score-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 2px; }
+  .score { font-size: 1.8rem; color: var(--cyan); text-shadow: 0 0 8px rgba(59,232,255,0.5); }
+  .score small { color: var(--muted); font-size: 0.9rem; }
+  .score.bump { animation: bump 0.6s ease; }
+  @keyframes bump { 30% { transform: scale(1.25); color: var(--green); } }
+  .progress-wrap { margin-top: 14px; }
+  .progress-meta { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); margin-bottom: 5px; }
+  .progress {
+    height: 14px; border: 1px solid var(--border); border-radius: 7px; background: #06100b; overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%; width: 0;
+    background: repeating-linear-gradient(45deg, var(--green) 0 10px, var(--green-dim) 10px 20px);
+    box-shadow: 0 0 10px rgba(57,255,136,0.6);
+    transition: width 0.5s ease;
+  }
+
+  /* Layout */
+  .layout { display: grid; grid-template-columns: 270px 1fr; gap: 18px; margin-top: 18px; }
+  @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
+
+  /* Sidebar */
+  nav.levels {
+    border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 12px;
+    align-self: start;
+  }
+  nav.levels h2 { margin: 2px 4px 10px; font-size: 0.85rem; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; }
+  .lvl-btn {
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    text-align: left; padding: 10px; margin-bottom: 8px;
+    background: var(--panel2); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .lvl-btn:hover:not(:disabled) { border-color: var(--cyan); transform: translateX(2px); }
+  .lvl-btn:disabled { cursor: not-allowed; opacity: 0.5; }
+  .lvl-btn.active { border-color: var(--green); box-shadow: 0 0 10px rgba(57,255,136,0.25) inset; }
+  .lvl-icon { font-size: 1.15rem; width: 1.6em; text-align: center; flex: none; }
+  .lvl-text { display: flex; flex-direction: column; min-width: 0; }
+  .lvl-name { font-weight: bold; }
+  .lvl-status { font-size: 0.8rem; color: var(--muted); }
+  .lvl-btn.solved .lvl-status { color: var(--green); }
+  .lvl-btn.current .lvl-status { color: var(--cyan); }
+  .side-actions { border-top: 1px dashed var(--border); margin-top: 6px; padding-top: 10px; }
+
+  /* Main panel */
+  main.stage {
+    border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 22px;
+    min-height: 420px;
+  }
+  .lvl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .lvl-head h2 { margin: 0; color: var(--green); font-size: 1.4rem; }
+  .pts-badge {
+    border: 1px solid var(--cyan); color: var(--cyan); border-radius: 999px; padding: 2px 12px; font-size: 0.85rem;
+  }
+  .pts-badge.half { border-color: var(--amber); color: var(--amber); }
+  .prompt-text { margin: 14px 0 10px; font-size: 1.05rem; }
+  .prompt-text::before { content: "> "; color: var(--cyan); }
+  .cipher {
+    background: #030806; border: 1px solid var(--green-dim); border-radius: 8px;
+    padding: 14px 16px; color: var(--green); font-size: 1.15rem; word-break: break-all;
+    text-shadow: 0 0 6px rgba(57,255,136,0.45); user-select: all;
+  }
+  .logbox {
+    background: #030806; border: 1px solid var(--green-dim); border-radius: 8px;
+    padding: 12px 14px; color: #b8f5cf; font-size: 0.82rem; line-height: 1.7;
+    overflow-x: auto; white-space: pre; margin: 0;
+  }
+  .log-caption { color: var(--muted); font-size: 0.8rem; margin: 0 0 6px; }
+
+  form.answer { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .answer-input {
+    flex: 1 1 260px; background: #030806; color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 11px 12px;
+  }
+  .answer-input:focus { border-color: var(--green); outline: none; box-shadow: 0 0 0 2px rgba(57,255,136,0.2); }
+
+  .btn {
+    border: 1px solid var(--green); background: rgba(57,255,136,0.08); color: var(--green);
+    padding: 10px 16px; border-radius: 8px; cursor: pointer; font-weight: bold; letter-spacing: 1px;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { background: rgba(57,255,136,0.18); box-shadow: 0 0 10px rgba(57,255,136,0.35); }
+  .btn.cyan { border-color: var(--cyan); color: var(--cyan); background: rgba(59,232,255,0.07); }
+  .btn.cyan:hover { background: rgba(59,232,255,0.16); box-shadow: 0 0 10px rgba(59,232,255,0.35); }
+  .btn.amber { border-color: var(--amber); color: var(--amber); background: rgba(255,204,102,0.07); }
+  .btn.amber:hover { background: rgba(255,204,102,0.16); box-shadow: 0 0 10px rgba(255,204,102,0.3); }
+  .btn.red { border-color: var(--red); color: var(--red); background: rgba(255,107,120,0.07); }
+  .btn.red:hover { background: rgba(255,107,120,0.16); box-shadow: 0 0 10px rgba(255,107,120,0.3); }
+  .btn.small { padding: 7px 12px; font-size: 0.85rem; }
+  .btn.block { width: 100%; }
+
+  .msg { margin-top: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid; }
+  .msg.error { border-color: var(--red); color: var(--red); background: rgba(255,107,120,0.07); animation: shake 0.35s; }
+  .msg.warn { border-color: var(--amber); color: var(--amber); background: rgba(255,204,102,0.07); }
+  .msg.ok { border-color: var(--green); color: var(--green); background: rgba(57,255,136,0.08); }
+  @keyframes shake { 20%,60% { transform: translateX(-5px); } 40%,80% { transform: translateX(5px); } }
+
+  .hint-zone { margin-top: 18px; border-top: 1px dashed var(--border); padding-top: 14px; }
+  .hint-box { border: 1px solid var(--amber); color: var(--amber); border-radius: 8px; padding: 10px 14px; background: rgba(255,204,102,0.06); }
+  .hint-box strong { margin-right: 6px; }
+  .confirm { border: 1px solid var(--amber); border-radius: 8px; padding: 12px 14px; background: rgba(255,204,102,0.05); }
+  .confirm p { margin: 0 0 10px; color: var(--amber); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .meta-line { margin-top: 12px; color: var(--muted); font-size: 0.85rem; }
+
+  .success {
+    margin-top: 18px; border: 1px solid var(--green); border-radius: 10px; padding: 16px;
+    background: rgba(57,255,136,0.07); animation: glow 1.2s ease;
+  }
+  @keyframes glow { 0% { box-shadow: 0 0 0 rgba(57,255,136,0); } 40% { box-shadow: 0 0 28px rgba(57,255,136,0.55); } 100% { box-shadow: 0 0 0 rgba(57,255,136,0); } }
+  .success h3 { margin: 0 0 6px; color: var(--green); }
+  .success .flag { color: var(--cyan); word-break: break-all; }
+
+  /* Results */
+  .results { text-align: center; padding: 10px 0; }
+  .results h2 {
+    color: var(--green); font-size: 2.6rem; letter-spacing: 4px; margin: 4px 0 6px;
+    text-shadow: 0 0 10px rgba(57,255,136,0.6);
+  }
+  @media (max-width: 480px) { .results h2 { font-size: 1.9rem; letter-spacing: 2px; } }
+  .results .subtitle { margin: 0; color: var(--muted); }
+  .rank { font-size: 1.5rem; color: var(--cyan); margin: 14px 0 18px; text-shadow: 0 0 8px rgba(59,232,255,0.45); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 0 auto 18px; max-width: 620px; }
+  .stat { border: 1px solid var(--border); border-radius: 8px; padding: 12px; background: var(--panel2); }
+  .stat .v { font-size: 1.5rem; color: var(--green); }
+  .stat .k { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .breakdown { max-width: 620px; margin: 0 auto 18px; width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .breakdown th, .breakdown td { border-bottom: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  .breakdown th { color: var(--muted); font-weight: normal; }
+  .breakdown td.num { text-align: right; }
+  .results .row { justify-content: center; }
+
+  /* Modal (in-page confirm) */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center;
+    z-index: 40; padding: 20px;
+  }
+  .modal {
+    max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--red); border-radius: 10px; padding: 20px;
+    box-shadow: 0 0 30px rgba(255,107,120,0.25);
+  }
+  .modal h3 { margin: 0 0 8px; color: var(--red); }
+  .modal p { margin: 0 0 16px; }
+  footer { text-align: center; color: var(--muted); font-size: 0.75rem; margin: 18px 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <div>
+        <h1><span class="prompt">$</span> CRACK_THE_CODE<span class="cursor" aria-hidden="true"></span></h1>
+        <p class="tagline">A 5-level Capture the Flag: decode ciphers and hunt through logs like a SOC analyst.</p>
+      </div>
+      <div class="scorebox">
+        <div class="score-label">Score</div>
+        <div class="score" id="score" aria-live="polite">0 <small>/ 1500</small></div>
+      </div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-meta"><span>Progress</span><span id="progress-text">0 / 5 levels</span></div>
+      <div class="progress" id="progress" role="progressbar" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" aria-label="Levels completed">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="levels" aria-label="Levels">
+      <h2>// Levels</h2>
+      <div id="level-list"></div>
+      <div class="side-actions">
+        <button type="button" class="btn red small block" id="reset-btn">⟲ Reset Game</button>
+      </div>
+    </nav>
+    <main class="stage" id="stage" aria-live="polite"></main>
+  </div>
+  <footer>Works fully offline · Progress is saved in this browser</footer>
+</div>
+
+<div id="modal-root"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Level data ----------
+  var LEVELS = [
+    {
+      name: 'Base64', points: 100,
+      prompt: 'Attackers often hide data in Base64. Decode this:',
+      cipher: 'RkxBR3toZWxsb19zb2N9',
+      answer: 'FLAG{hello_soc}',
+      placeholder: 'FLAG{...}',
+      hint: 'Base64 strings often use letters, numbers, + and /, and sometimes end in =. Try an online Base64 decoder.'
+    },
+    {
+      name: 'Caesar Cipher', points: 200,
+      prompt: 'Julius Caesar shifted every letter. Undo it:',
+      cipher: 'IODJ{fdhvdu_vdodg}',
+      answer: 'FLAG{caesar_salad}',
+      placeholder: 'FLAG{...}',
+      hint: 'Each letter was shifted forward by 3. Shift it back.'
+    },
+    {
+      name: 'Hex', points: 300,
+      prompt: 'This came out of a packet capture. Decode the hex:',
+      cipher: '464c41477b6865785f6d61726b735f7468655f73706f747d',
+      answer: 'FLAG{hex_marks_the_spot}',
+      placeholder: 'FLAG{...}',
+      hint: 'Every two characters is one byte. 46 = F, 4c = L.'
+    },
+    {
+      name: 'Log Hunt', points: 400,
+      prompt: 'One IP failed several logins and then got in. Enter that IP address.',
+      log: [
+        'Dec  6 14:00:05 web01 sshd[2102]: Failed password for root from 203.0.113.45 port 52344 ssh2',
+        'Dec  6 14:00:20 web01 sshd[2102]: Failed password for root from 203.0.113.45 port 52344 ssh2',
+        'Dec  6 14:01:30 web01 sshd[2150]: Failed password for invalid user admin from 192.0.2.88 port 40022 ssh2',
+        'Dec  6 14:02:15 web01 sshd[2104]: Failed password for root from 203.0.113.45 port 52371 ssh2',
+        'Dec  6 14:02:55 web01 sshd[2150]: Failed password for invalid user admin from 192.0.2.88 port 40022 ssh2',
+        'Dec  6 14:04:10 web01 sshd[2109]: Accepted password for root from 203.0.113.45 port 52410 ssh2',
+        'Dec  6 14:20:15 web01 sshd[2301]: Accepted password for jsmith from 198.51.100.7 port 50130 ssh2'
+      ].join('\n'),
+      answer: '203.0.113.45',
+      placeholder: 'IP address, e.g. 10.0.0.1',
+      hint: "Look for an 'Accepted' line from an IP that also has 'Failed' lines."
+    },
+    {
+      name: 'Double Trouble', points: 500,
+      prompt: 'This one was reversed AND ROT13-encoded. Crack it:',
+      cipher: '}gv_qrxpnep_hbl{TNYS',
+      answer: 'FLAG{you_cracked_it}',
+      placeholder: 'FLAG{...}',
+      hint: 'Reverse the string first, then apply ROT13 (shift every letter by 13).'
+    }
+  ];
+  var N = LEVELS.length;
+  var MAX_TOTAL = LEVELS.reduce(function (s, l) { return s + l.points; }, 0); // 1500
+  var STORAGE_KEY = 'crackTheCode.ctf.v1';
+
+  // ---------- State & persistence ----------
+  function freshState() {
+    var s = { points: [], hints: [], attempts: [] };
+    for (var i = 0; i < N; i++) { s.points.push(null); s.hints.push(false); s.attempts.push(0); }
+    return s;
+  }
+
+  function loadState() {
+    var raw = null;
+    try { raw = window.localStorage.getItem(STORAGE_KEY); } catch (e) { return freshState(); }
+    if (!raw) return freshState();
+    try {
+      var d = JSON.parse(raw);
+      if (!d || typeof d !== 'object' ||
+          !Array.isArray(d.points) || !Array.isArray(d.hints) || !Array.isArray(d.attempts) ||
+          d.points.length !== N || d.hints.length !== N || d.attempts.length !== N) {
+        throw new Error('bad shape');
+      }
+      var s = freshState();
+      var gap = false; // levels must be solved in order; anything after a gap is discarded
+      for (var i = 0; i < N; i++) {
+        s.hints[i] = d.hints[i] === true;
+        var a = d.attempts[i];
+        s.attempts[i] = (typeof a === 'number' && isFinite(a) && a >= 0 && Math.floor(a) === a) ? Math.min(a, 999999) : 0;
+        var p = d.points[i];
+        var full = LEVELS[i].points, half = Math.floor(full / 2);
+        if (!gap && (p === full || p === half)) {
+          s.points[i] = s.hints[i] ? half : p;
+        } else {
+          gap = true;
+        }
+      }
+      return s;
+    } catch (e) {
+      try { window.localStorage.removeItem(STORAGE_KEY); } catch (_) { /* ignore */ }
+      return freshState();
+    }
+  }
+
+  function saveState() {
+    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable: play on */ }
+  }
+
+  var state = loadState();
+
+  // UI-only state (not persisted)
+  var ui = {
+    view: null,          // level index, or 'results'
+    message: null,       // {type, text}
+    hintConfirm: false,
+    justSolved: -1,
+    resetOpen: false
+  };
+
+  function isSolved(i) { return state.points[i] !== null; }
+  function currentIndex() { for (var i = 0; i < N; i++) { if (!isSolved(i)) return i; } return N; }
+  function solvedCount() { var c = 0; for (var i = 0; i < N; i++) if (isSolved(i)) c++; return c; }
+  function totalScore() { var t = 0; for (var i = 0; i < N; i++) if (isSolved(i)) t += state.points[i]; return t; }
+  function hintsUsed() { var c = 0; for (var i = 0; i < N; i++) if (state.hints[i]) c++; return c; }
+  function totalAttempts() { var t = 0; for (var i = 0; i < N; i++) t += state.attempts[i]; return t; }
+  function allSolved() { return currentIndex() === N; }
+  function rankFor(score) {
+    if (score >= 1200) return 'Elite Hacker 🏆';
+    if (score >= 700) return 'SOC Analyst 🛡️';
+    return 'Script Kiddie 🐣 — keep practicing!';
+  }
+
+  ui.view = allSolved() ? 'results' : currentIndex();
+
+  // ---------- Safe DOM helper (never uses innerHTML) ----------
+  function el(tag, attrs) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
+        var v = attrs[k];
+        if (v === null || v === undefined || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k.slice(0, 2) === 'on' && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else if (v === true) node.setAttribute(k, '');
+        else node.setAttribute(k, String(v));
+      }
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+    }
+    return node;
+  }
+
+  // ---------- Rendering ----------
+  var $score = document.getElementById('score');
+  var $progress = document.getElementById('progress');
+  var $progressFill = document.getElementById('progress-fill');
+  var $progressText = document.getElementById('progress-text');
+  var $list = document.getElementById('level-list');
+  var $stage = document.getElementById('stage');
+  var $modalRoot = document.getElementById('modal-root');
+  var lastScore = totalScore();
+
+  function renderHeader() {
+    var score = totalScore();
+    $score.replaceChildren(String(score) + ' ', el('small', { text: '/ ' + MAX_TOTAL }));
+    if (score !== lastScore) {
+      $score.classList.remove('bump');
+      void $score.offsetWidth; // restart animation
+      $score.classList.add('bump');
+      lastScore = score;
+    }
+    var done = solvedCount();
+    $progressFill.style.width = (done / N * 100) + '%';
+    $progress.setAttribute('aria-valuenow', String(done));
+    $progressText.textContent = done + ' / ' + N + ' levels';
+  }
+
+  function renderSidebar() {
+    var cur = currentIndex();
+    var items = [];
+    for (var i = 0; i < N; i++) {
+      (function (idx) {
+        var lvl = LEVELS[idx];
+        var solved = isSolved(idx);
+        var isCur = idx === cur;
+        var locked = !solved && !isCur;
+        var icon = solved ? '✅' : (isCur ? '▶️' : '🔒');
+        var status;
+        if (solved) status = '+' + state.points[idx] + ' pts' + (state.hints[idx] ? ' (hint used)' : '');
+        else if (isCur) status = 'Current · worth ' + (state.hints[idx] ? Math.floor(lvl.points / 2) : lvl.points) + ' pts';
+        else status = 'Locked · ' + lvl.points + ' pts';
+        var cls = 'lvl-btn' + (solved ? ' solved' : '') + (isCur ? ' current' : '') + (ui.view === idx ? ' active' : '');
+        var btn = el('button', {
+          type: 'button', class: cls, disabled: locked,
+          'aria-current': ui.view === idx ? 'true' : null,
+          'aria-label': 'Level ' + (idx + 1) + ': ' + lvl.name + ', ' + (solved ? 'solved' : isCur ? 'current' : 'locked'),
+          onclick: function () { goTo(idx); }
+        },
+          el('span', { class: 'lvl-icon', 'aria-hidden': 'true', text: icon }),
+          el('span', { class: 'lvl-text' },
+            el('span', { class: 'lvl-name', text: 'LVL ' + (idx + 1) + ' · ' + lvl.name }),
+            el('span', { class: 'lvl-status', text: status })
+          )
+        );
+        items.push(btn);
+      })(i);
+    }
+    if (allSolved()) {
+      items.push(el('button', {
+        type: 'button', class: 'lvl-btn solved' + (ui.view === 'results' ? ' active' : ''),
+        onclick: function () { goTo('results'); }
+      },
+        el('span', { class: 'lvl-icon', 'aria-hidden': 'true', text: '🏁' }),
+        el('span', { class: 'lvl-text' },
+          el('span', { class: 'lvl-name', text: 'Final Results' }),
+          el('span', { class: 'lvl-status', text: totalScore() + ' / ' + MAX_TOTAL + ' pts' })
+        )
+      ));
+    }
+    $list.replaceChildren.apply($list, items);
+  }
+
+  function challengeBlock(lvl) {
+    if (lvl.log) {
+      return el('div', null,
+        el('p', { class: 'log-caption', text: '/var/log/auth.log' }),
+        el('pre', { class: 'logbox', tabindex: '0', 'aria-label': 'SSH authentication log', text: lvl.log })
+      );
+    }
+    return el('div', { class: 'cipher', 'aria-label': 'Ciphertext', text: lvl.cipher });
+  }
+
+  function renderLevel(idx) {
+    var lvl = LEVELS[idx];
+    var solved = isSolved(idx);
+    var worth = state.hints[idx] ? Math.floor(lvl.points / 2) : lvl.points;
+    var nodes = [];
+
+    nodes.push(el('div', { class: 'lvl-head' },
+      el('h2', { text: 'Level ' + (idx + 1) + ' — ' + lvl.name }),
+      el('span', {
+        class: 'pts-badge' + (state.hints[idx] ? ' half' : ''),
+        text: solved ? ('Earned ' + state.points[idx] + ' / ' + lvl.points + ' pts') : (worth + ' pts' + (state.hints[idx] ? ' (hint)' : ''))
+      })
+    ));
+    nodes.push(el('p', { class: 'prompt-text', text: lvl.prompt }));
+    nodes.push(challengeBlock(lvl));
+
+    if (solved) {
+      var isLast = idx === N - 1;
+      var nextBtn = el('button', {
+        type: 'button', class: 'btn cyan', id: 'next-btn',
+        text: isLast ? 'View Final Results 🏁' : 'Next Level →',
+        onclick: function () { goTo(isLast ? 'results' : idx + 1); }
+      });
+      var box = el('div', { class: 'success', role: 'status' },
+        el('h3', { text: ui.justSolved === idx ? (lvl.log ? '🎉 ACCESS GRANTED — attacker IP found!' : '🎉 ACCESS GRANTED — flag captured!') : '✅ Level solved' }),
+        el('p', null, (lvl.log ? 'Answer: ' : 'Flag: '), el('span', { class: 'flag', text: lvl.answer })),
+        el('p', { text: '+' + state.points[idx] + ' points' + (state.hints[idx] ? ' (halved because a hint was used)' : ' (no hint used — full points!)') }),
+        nextBtn
+      );
+      if (ui.justSolved !== idx) box.style.animation = 'none';
+      nodes.push(box);
+      nodes.push(el('p', { class: 'meta-line', text: 'Wrong attempts on this level: ' + state.attempts[idx] }));
+      $stage.replaceChildren.apply($stage, nodes);
+      if (ui.justSolved === idx) nextBtn.focus();
+      return;
+    }
+
+    // Answer form
+    var input = el('input', {
+      type: 'text', class: 'answer-input', id: 'answer', autocomplete: 'off', spellcheck: 'false',
+      placeholder: lvl.placeholder, 'aria-label': 'Your answer'
+    });
+    var form = el('form', { class: 'answer', novalidate: true },
+      input,
+      el('button', { type: 'submit', class: 'btn', text: 'Submit ⏎' })
+    );
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submitAnswer(idx, input.value);
+    });
+    nodes.push(form);
+
+    if (ui.message) {
+      nodes.push(el('div', { class: 'msg ' + ui.message.type, role: 'alert', text: ui.message.text }));
+    }
+
+    // Hint area
+    var hintZone = el('div', { class: 'hint-zone' });
+    if (state.hints[idx]) {
+      hintZone.appendChild(el('div', { class: 'hint-box' }, el('strong', { text: '💡 Hint:' }), lvl.hint));
+    } else if (ui.hintConfirm) {
+      var yes = el('button', { type: 'button', class: 'btn amber small', text: 'Yes, show hint', onclick: function () { useHint(idx); } });
+      var no = el('button', { type: 'button', class: 'btn small', text: 'Cancel', onclick: function () { ui.hintConfirm = false; render(); focusHintBtn(); } });
+      hintZone.appendChild(el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': 'Confirm hint' },
+        el('p', { text: "Using a hint halves this level's points. Continue?" }),
+        el('div', { class: 'row' }, yes, no)
+      ));
+      setTimeout(function () { yes.focus(); }, 0);
+    } else {
+      hintZone.appendChild(el('button', {
+        type: 'button', class: 'btn amber small', id: 'hint-btn', text: '💡 Need a hint?',
+        onclick: function () { ui.hintConfirm = true; render(); }
+      }));
+    }
+    nodes.push(hintZone);
+    nodes.push(el('p', { class: 'meta-line', text: 'Wrong attempts on this level: ' + state.attempts[idx] }));
+
+    $stage.replaceChildren.apply($stage, nodes);
+    if (!ui.hintConfirm) input.focus();
+  }
+
+  function focusHintBtn() {
+    var b = document.getElementById('hint-btn');
+    if (b) b.focus();
+  }
+
+  function renderResults() {
+    var score = totalScore();
+    var tbody = el('tbody');
+    for (var i = 0; i < N; i++) {
+      tbody.appendChild(el('tr', null,
+        el('td', { text: (i + 1) + '. ' + LEVELS[i].name }),
+        el('td', { class: 'num', text: String(state.points[i]) + ' / ' + LEVELS[i].points }),
+        el('td', { class: 'num', text: state.hints[i] ? 'yes' : 'no' }),
+        el('td', { class: 'num', text: String(state.attempts[i]) })
+      ));
+    }
+
+    var wrap = el('div', { class: 'results' },
+      el('h2', { text: 'CTF COMPLETE' }),
+      el('p', { class: 'subtitle', text: 'All flags captured!' }),
+      el('div', { class: 'rank', text: 'Rank: ' + rankFor(score) }),
+      el('div', { class: 'stats' },
+        el('div', { class: 'stat' }, el('div', { class: 'v', text: score + ' / ' + MAX_TOTAL }), el('div', { class: 'k', text: 'Total score' })),
+        el('div', { class: 'stat' }, el('div', { class: 'v', text: String(hintsUsed()) }), el('div', { class: 'k', text: 'Hints used' })),
+        el('div', { class: 'stat' }, el('div', { class: 'v', text: String(totalAttempts()) }), el('div', { class: 'k', text: 'Wrong attempts' }))
+      ),
+      el('table', { class: 'breakdown' },
+        el('thead', null, el('tr', null,
+          el('th', { text: 'Level' }), el('th', { class: 'num', text: 'Points' }),
+          el('th', { class: 'num', text: 'Hint' }), el('th', { class: 'num', text: 'Wrong' })
+        )),
+        tbody
+      ),
+      el('div', { class: 'row' },
+        el('button', { type: 'button', class: 'btn cyan', text: 'Review Level 1', onclick: function () { goTo(0); } }),
+        el('button', { type: 'button', class: 'btn red', text: '⟲ Play Again', onclick: openReset })
+      )
+    );
+    $stage.replaceChildren(wrap);
+  }
+
+  function renderModal() {
+    if (!ui.resetOpen) { $modalRoot.replaceChildren(); return; }
+    var cancel = el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: closeReset });
+    var confirmBtn = el('button', { type: 'button', class: 'btn red', text: 'Yes, wipe everything', onclick: doReset });
+    var overlay = el('div', { class: 'overlay', onclick: function (e) { if (e.target === overlay) closeReset(); } },
+      el('div', { class: 'modal', role: 'alertdialog', 'aria-modal': 'true', 'aria-labelledby': 'reset-title' },
+        el('h3', { id: 'reset-title', text: '⚠ Reset Game?' }),
+        el('p', { text: 'This clears your score, solved levels, hints and attempts. This cannot be undone.' }),
+        el('div', { class: 'row' }, confirmBtn, cancel)
+      )
+    );
+    $modalRoot.replaceChildren(overlay);
+    cancel.focus();
+  }
+
+  function render() {
+    renderHeader();
+    renderSidebar();
+    if (ui.view === 'results' && allSolved()) renderResults();
+    else {
+      if (typeof ui.view !== 'number' || ui.view < 0 || ui.view >= N || ui.view > currentIndex()) ui.view = Math.min(currentIndex(), N - 1);
+      renderLevel(ui.view);
+    }
+    renderModal();
+  }
+
+  // ---------- Actions ----------
+  function goTo(view) {
+    if (typeof view === 'number' && view > currentIndex()) return; // locked
+    ui.view = view;
+    ui.message = null;
+    ui.hintConfirm = false;
+    ui.justSolved = -1;
+    render();
+  }
+
+  function normalize(s) { return String(s).trim().toLowerCase(); }
+
+  function submitAnswer(idx, raw) {
+    if (isSolved(idx) || idx !== currentIndex()) return;
+    var guess = String(raw).trim();
+    if (guess === '') {
+      ui.message = { type: 'warn', text: 'Type an answer before submitting.' };
+      render();
+      return;
+    }
+    if (normalize(guess) === normalize(LEVELS[idx].answer)) {
+      state.points[idx] = state.hints[idx] ? Math.floor(LEVELS[idx].points / 2) : LEVELS[idx].points;
+      saveState();
+      ui.message = null;
+      ui.hintConfirm = false;
+      ui.justSolved = idx;
+      render();
+    } else {
+      state.attempts[idx] += 1;
+      saveState();
+      ui.message = { type: 'error', text: 'Not quite — \'' + guess + '\' is incorrect. Try again.' };
+      render();
+    }
+  }
+
+  function useHint(idx) {
+    if (isSolved(idx)) return;
+    state.hints[idx] = true;
+    saveState();
+    ui.hintConfirm = false;
+    render();
+  }
+
+  function openReset() { ui.resetOpen = true; renderModal(); }
+  function closeReset() {
+    ui.resetOpen = false;
+    renderModal();
+    document.getElementById('reset-btn').focus();
+  }
+  function doReset() {
+    state = freshState();
+    try { window.localStorage.removeItem(STORAGE_KEY); } catch (e) { /* ignore */ }
+    ui = { view: 0, message: null, hintConfirm: false, justSolved: -1, resetOpen: false };
+    render();
+    var a = document.getElementById('answer');
+    if (a) a.focus();
+  }
+
+  document.getElementById('reset-btn').addEventListener('click', openReset);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (ui.resetOpen) closeReset();
+      else if (ui.hintConfirm) { ui.hintConfirm = false; render(); focusHintBtn(); }
+    }
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>
